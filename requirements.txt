@@ -1,0 +1,2 @@
+aw-client>=0.5.15
+Pillow>=10.0

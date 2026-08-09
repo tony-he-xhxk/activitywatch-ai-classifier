@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ActivityWatch AI 分类看板</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;background:#f5f7fa;color:#2c3e50;min-height:100vh}
+.header{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:#fff;padding:24px 32px;display:flex;justify-content:space-between;align-items:center}
+.header h1{font-size:22px;font-weight:600}
+.header .meta{font-size:13px;opacity:.85;margin-top:4px}
+.screenshot-btn{background:rgba(255,255,255,0.2);border:1px solid rgba(255,255,255,0.3);color:#fff;padding:8px 18px;border-radius:6px;cursor:pointer;font-size:13px;transition:background .2s}
+.screenshot-btn:hover{background:rgba(255,255,255,0.3)}
+.screenshot-btn:disabled{opacity:.5;cursor:default}
+.container{max-width:1200px;margin:0 auto;padding:24px 16px}
+.stats-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px}
+.stat-card{background:#fff;border-radius:10px;padding:20px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.stat-card .label{font-size:12px;color:#888;margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}
+.stat-card .value{font-size:28px;font-weight:700;color:#2c3e50}
+.stat-card .sub{font-size:12px;color:#aaa;margin-top:4px}
+.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px}
+@media(max-width:768px){.charts-row{grid-template-columns:1fr}}
+.chart-card{background:#fff;border-radius:10px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.chart-card h3{font-size:15px;margin-bottom:16px;color:#555}
+.chart-wrap{position:relative;height:320px}
+.table-card{background:#fff;border-radius:10px;padding:24px;box-shadow:0 1px 3px rgba(0,0,0,.08);margin-bottom:24px}
+.table-card h3{font-size:15px;margin-bottom:16px;color:#555}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 12px;border-bottom:2px solid #eee;color:#888;font-weight:500}
+td{padding:10px 12px;border-bottom:1px solid #f0f0f0}
+tr:hover td{background:#fafbff}
+.category-badge{display:inline-block;padding:3px 10px;border-radius:4px;font-size:12px;font-weight:500}
+.time-filter{display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap}
+.time-filter button{padding:6px 14px;border:1px solid #ddd;background:#fff;border-radius:6px;cursor:pointer;font-size:12px;color:#555;transition:all .15s}
+.time-filter button.active{background:#667eea;color:#fff;border-color:#667eea}
+.time-filter button:hover:not(.active){border-color:#bbb}
+.generated-at{font-size:11px;color:#999;text-align:center;padding:16px}
+</style>
+</head>
+<body>
+<div class="header">
+  <div>
+    <h1>ActivityWatch AI 分类看板</h1>
+    <div class="meta">数据内嵌  双击即开  无需服务器</div>
+  </div>
+  <button class="screenshot-btn" onclick="captureScreenshot()" id="screenshotBtn">[*] 生成长图</button>
+</div>
+<div class="container">
+  <div class="time-filter" id="timeFilter">
+    <button onclick="setPeriod(1)" data-period="1">今天</button>
+    <button onclick="setPeriod(3)" data-period="3">3 天</button>
+    <button onclick="setPeriod(7)" class="active" data-period="7">7 天</button>
+  </div>
+  <div class="stats-row" id="statsRow"></div>
+  <div class="charts-row">
+    <div class="chart-card"><h3>[*] 类别时长分布</h3><div class="chart-wrap"><canvas id="pieChart"></canvas></div></div>
+    <div class="chart-card"><h3>[*] Top 15 活动</h3><div class="chart-wrap"><canvas id="barChart"></canvas></div></div>
+  </div>
+  <div class="table-card">
+    <h3>[*] 活动明细</h3>
+    <div style="max-height:500px;overflow-y:auto">
+      <table id="detailTable"><thead><tr><th>应用</th><th>窗口标题</th><th>类别</th><th>时长</th></tr></thead><tbody></tbody></table>
+    </div>
+  </div>
+  <div class="generated-at">数据生成时间: __GENERATED_AT__  运行 make_dashboard.py 刷新数据</div>
+</div>
+
+<script>
+// ====== 内嵌数据 ======
+var EMBEDDED_DATA = __DATA_JSON__;
+
+// ====== 颜色 ======
+var CAT_COLORS = __CAT_COLORS__;
+function getCatColor(c){return CAT_COLORS[c]||'#9ca3af'}
+
+var currentPeriod = 7;
+var pieChart = null, barChart = null;
+
+function setPeriod(d){
+  currentPeriod = d;
+  document.querySelectorAll('.time-filter button').forEach(function(b){
+    b.classList.toggle('active', parseInt(b.dataset.period) === d);
+  });
+  render();
+}
+
+function filterByPeriod(data, days){
+  var cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - days + 1);
+  cutoff.setHours(0,0,0,0);
+  return data.filter(function(e){
+    var ts = e.timestamp;
+    if(!ts) return true;
+    return new Date(ts) >= cutoff;
+  });
+}
+
+function render(){
+  var data = filterByPeriod(EMBEDDED_DATA, currentPeriod);
+  if(!data.length){
+    document.getElementById('statsRow').innerHTML='<div class="stat-card"><div class="label">无数据</div><div class="value">—</div></div>';
+    return;
+  }
+
+  var catStats = {};
+  var totalDuration = 0;
+  data.forEach(function(e){
+    var d = e.data||{};
+    var cat = d.category||'其他';
+    var dur = e.duration||0;
+    if(typeof dur==='object' && dur.seconds!==undefined) dur=dur.seconds;
+    dur=parseFloat(dur)||0;
+    if(!catStats[cat]) catStats[cat]={duration:0,count:0};
+    catStats[cat].duration+=dur;
+    catStats[cat].count+=1;
+    totalDuration+=dur;
+  });
+
+  var catEntries = Object.entries(catStats).sort(function(a,b){return b[1].duration-a[1].duration});
+  var topCat=catEntries[0];
+
+  // Pie: 先算饼图数据（合并小类别），再更新 stats 卡片
+  var pieData=[],otherDur=0,otherCount=0;
+  catEntries.forEach(function(e){
+    var pct=e[1].duration/totalDuration*100;
+    if(pct<2&&catEntries.length>7){otherDur+=e[1].duration;otherCount+=e[1].count}
+    else pieData.push({cat:e[0],duration:e[1].duration,count:e[1].count,pct:pct});
+  });
+  if(otherDur>0){
+    var merged=false;
+    for(var i=0;i<pieData.length;i++){
+      if(pieData[i].cat==='其他'){
+        pieData[i].duration+=otherDur;
+        pieData[i].count+=otherCount;
+        pieData[i].pct=pieData[i].duration/totalDuration*100;
+        merged=true; break;
+      }
+    }
+    if(!merged) pieData.push({cat:'其他',duration:otherDur,count:otherCount,pct:otherDur/totalDuration*100});
+  }
+
+  document.getElementById('statsRow').innerHTML=
+    '<div class="stat-card"><div class="label">总时长</div><div class="value">'+(totalDuration/3600).toFixed(1)+'h</div><div class="sub">'+currentPeriod+'天内</div></div>'+
+    '<div class="stat-card"><div class="label">活动条目</div><div class="value">'+data.length+'</div><div class="sub">'+pieData.length+'个类别</div></div>'+
+    '<div class="stat-card"><div class="label">最多类别</div><div class="value">'+(topCat[1].duration/3600).toFixed(1)+'h</div><div class="sub">'+topCat[0]+''+(topCat[1].duration/totalDuration*100).toFixed(0)+'%</div></div>'+
+    '<div class="stat-card"><div class="label">日均</div><div class="value">'+(totalDuration/3600/currentPeriod).toFixed(1)+'h</div><div class="sub">屏幕使用时间</div></div>';
+
+  var pieCtx=document.getElementById('pieChart').getContext('2d');
+  if(pieChart) pieChart.destroy();
+  pieChart=new Chart(pieCtx,{
+    type:'doughnut',
+    data:{labels:pieData.map(function(d){return d.cat}),datasets:[{data:pieData.map(function(d){return d.duration}),backgroundColor:pieData.map(function(d){return getCatColor(d.cat.split(' ')[0])}),borderWidth:0}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'right',labels:{padding:12,font:{size:11},usePointStyle:true,pointStyleWidth:8}},tooltip:{callbacks:{label:function(ctx){var item=pieData[ctx.dataIndex];return ' '+item.cat+': '+(item.duration/3600).toFixed(1)+'h ('+item.pct.toFixed(1)+'%)'}}}}}
+  });
+
+  // Bar
+  var actStats={};
+  data.forEach(function(e){
+    var d=e.data||{};
+    var key=(d.app||'?')+' | '+(d.title||'').slice(0,40);
+    var dur=e.duration||0;
+    if(typeof dur==='object'&&dur.seconds!==undefined) dur=dur.seconds;
+    dur=parseFloat(dur)||0;
+    if(!actStats[key]) actStats[key]={duration:0,cat:d.category||'其他'};
+    actStats[key].duration+=dur;
+  });
+  var topActs=Object.entries(actStats).sort(function(a,b){return b[1].duration-a[1].duration}).slice(0,15);
+
+  var barCtx=document.getElementById('barChart').getContext('2d');
+  if(barChart) barChart.destroy();
+  barChart=new Chart(barCtx,{
+    type:'bar',
+    data:{labels:topActs.map(function(k){return k[0].length>30?k[0].slice(0,28)+'..':k[0]}),datasets:[{label:'时长(分钟)',data:topActs.map(function(v){return v[1].duration/60}),backgroundColor:topActs.map(function(v){return getCatColor(v[1].cat)}),borderRadius:4,borderWidth:0}]},
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{afterLabel:function(ctx){return '类别: '+topActs[ctx.dataIndex][1].cat}}}},scales:{x:{title:{display:true,text:'分钟',font:{size:11}},ticks:{font:{size:10}}},y:{ticks:{font:{size:10}}}}}
+  });
+
+  // Table
+  var sorted=data.concat().sort(function(a,b){
+    var da=a.duration||0,db=b.duration||0;
+    var va=typeof da==='object'?(da.seconds||0):parseFloat(da)||0;
+    var vb=typeof db==='object'?(db.seconds||0):parseFloat(db)||0;
+    return vb-va;
+  });
+  var tbody=document.querySelector('#detailTable tbody');
+  tbody.innerHTML=sorted.slice(0,200).map(function(e){
+    var d=e.data||{};
+    var cat=d.category||'其他';
+    var dur=e.duration||0;
+    if(typeof dur==='object'&&dur.seconds!==undefined) dur=dur.seconds;
+    dur=parseFloat(dur)||0;
+    var mins=dur>=3600?(dur/3600).toFixed(1)+'h':Math.round(dur/60)+'min';
+    return '<tr><td style="font-family:monospace;font-size:12px">'+(d.app||'?')+'</td><td style="max-width:350px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="'+(d.title||'')+'">'+(d.title||'—')+'</td><td><span class="category-badge" style="background:'+getCatColor(cat)+'20;color:'+getCatColor(cat)+'">'+cat+'</span></td><td style="font-weight:600">'+mins+'</td></tr>';
+  }).join('');
+}
+
+render();
+
+function captureScreenshot(){
+  var btn = document.getElementById('screenshotBtn');
+  btn.disabled = true;
+  btn.textContent = '生成中...';
+
+  html2canvas(document.querySelector('.container'), {
+    backgroundColor: '#f5f7fa',
+    scale: 2,
+    useCORS: true,
+    logging: false
+  }).then(function(canvas){
+    var link = document.createElement('a');
+    link.download = 'AW-AI-dashboard-' + new Date().toISOString().slice(0,10) + '.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    btn.disabled = false;
+    btn.textContent = '[*] 生成长图';
+  }).catch(function(){
+    btn.disabled = false;
+    btn.textContent = '[*] 重试';
+  });
+}
+</script>
+</body>
+</html>
