@@ -77,7 +77,7 @@ def load_rules():
     warnings.extend(conflicts)
 
     if warnings:
-        print(f"  ⚚  hot-rule.txt 规则冲突警告:")
+        print(f"  hot-rule.txt 规则冲突警告:")
         for w in warnings:
             print(f"     {w}")
 
@@ -552,7 +552,7 @@ def call_llm_api(config, entries):
     enabled_rules, disabled_rules, warnings = load_rules()
     rules_prompt = build_rules_prompt(enabled_rules)
     if rules_prompt:
-        print(f"  📋 加载 {len(enabled_rules)} 条自定义规则"
+        print(f"    - 加载 {len(enabled_rules)} 条自定义规则"
               + (f"({len(disabled_rules)} 条已禁用)" if disabled_rules else ""))
 
     # 每批 8 条,避免 JSON 响应太长被截断
@@ -580,7 +580,7 @@ def call_llm_api(config, entries):
                     continue  # 重试
                 if isinstance(result, list) and len(result) < len(batch) * 0.3:
                     # 分类结果太少,可能是截断,重试
-                    print(f"  ⚠️ 批次 {batch_num}: 仅获得 {len(result)}/{len(batch)} 条,重试...")
+                    print(f"  [WARN] 批次 {batch_num}: 仅获得 {len(result)}/{len(batch)} 条,重试...")
                     continue
                 all_classifications.extend(result)
                 break
@@ -599,11 +599,11 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=180)
     except Exception as e:
-        print(f"  ❌ 批次 {label}: 网络错误 - {e}")
+        print(f"  [ERR] 批次 {label}: 网络错误 - {e}")
         return None
 
     if resp.status_code != 200:
-        print(f"  ❌ 批次 {label}: HTTP {resp.status_code} - {resp.text[:200]}")
+        print(f"  [ERR] 批次 {label}: HTTP {resp.status_code} - {resp.text[:200]}")
         return None
 
     result = resp.json()
@@ -613,7 +613,7 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     try:
         parsed = json.loads(content)
         classifications = parsed.get("classifications", [])
-        print(f"  ✅ 批次 {label}: {len(classifications)} 条")
+        print(f"  [OK] 批次 {label}: {len(classifications)} 条")
         return classifications
     except json.JSONDecodeError:
         pass
@@ -623,7 +623,7 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
         content_fixed = _fix_truncated_json(content)
         parsed = json.loads(content_fixed)
         classifications = parsed.get("classifications", [])
-        print(f"  🔧 批次 {label}: 修复后获得 {len(classifications)} 条")
+        print(f"    - 批次 {label}: 修复后获得 {len(classifications)} 条")
         return classifications
     except json.JSONDecodeError:
         pass
@@ -631,10 +631,10 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     # 最后手段: 正则从碎片中提取单个分类对象
     extracted = _extract_classifications_regex(content)
     if extracted:
-        print(f"  🩹 批次 {label}: 正则提取 {len(extracted)} 条")
+        print(f"    - 批次 {label}: 正则提取 {len(extracted)} 条")
         return extracted
 
-    print(f"  ❌ 批次 {label}: JSON 无法修复,原始内容前200字符: {content[:200]}")
+    print(f"  [ERR] 批次 {label}: JSON 无法修复,原始内容前200字符: {content[:200]}")
     return None
 
 
@@ -738,9 +738,9 @@ def ensure_bucket(config):
         json=payload,
     )
     if resp.status_code in (200, 201):
-        print(f"  📦 创建新 bucket: {bucket_id}")
+        print(f"  [OK] 创建新 bucket: {bucket_id}")
     else:
-        print(f"  ⚠️ 创建 bucket 返回 {resp.status_code}: {resp.text[:200]}")
+        print(f"  [WARN] 创建 bucket 返回 {resp.status_code}: {resp.text[:200]}")
 
 
 def write_classifications(client, bucket_id, classifications, raw_events, grouped_entries):
@@ -785,9 +785,9 @@ def write_classifications(client, bucket_id, classifications, raw_events, groupe
                     if resp.status_code in (200, 204):
                         deleted += 1
         if deleted > 0:
-            print(f"  🧹 清理 {deleted} 条旧数据")
+            print(f"    - 清理 {deleted} 条旧数据")
     except Exception as e:
-        print(f"  ⚠️ 清理旧数据时出现警告: {e}")
+        print(f"  [WARN] 清理旧数据时出现警告: {e}")
 
     # 4. 为每条原始事件创建分类事件(保留原始时间戳和时长)
     events_to_insert = []
@@ -829,11 +829,11 @@ def write_classifications(client, bucket_id, classifications, raw_events, groupe
         events_to_insert.append(classification_event)
 
     if skipped > 0:
-        print(f"  ⚠️ {skipped} 条事件未匹配到分类(跳过)")
+        print(f"  [WARN] {skipped} 条事件未匹配到分类(跳过)")
 
     if events_to_insert:
         client.insert_events(bucket_id, events_to_insert)
-        print(f"  💾 写入 {len(events_to_insert)} 条分类事件到 {bucket_id}")
+        print(f"    - 写入 {len(events_to_insert)} 条分类事件到 {bucket_id}")
 
 
 # ---------- 统计报告 ----------
@@ -841,7 +841,7 @@ def write_classifications(client, bucket_id, classifications, raw_events, groupe
 def print_summary(classifications, grouped_entries, total_events, total_duration):
     """打印分类统计摘要"""
     print(f"\n{'='*60}")
-    print(f"  📊 分类概览")
+    print(f"  --- 分类概览")
     print(f"{'='*60}")
     print(f"  处理事件数: {total_events}")
     print(f"  总时长: {total_duration / 3600:.1f} 小时")
@@ -860,7 +860,7 @@ def print_summary(classifications, grouped_entries, total_events, total_duration
         category = cat_map.get(key, "未分类")
         cat_stats[category] += entry["total_duration_seconds"]
 
-    print(f"\n  📈 各类别时长分布:")
+    print(f"\n    - 各类别时长分布:")
     for cat, dur in sorted(cat_stats.items(), key=lambda x: x[1], reverse=True):
         pct = (dur / total_duration * 100) if total_duration > 0 else 0
         bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
@@ -892,7 +892,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="忽略上次运行时间,强制全量分类")
     args = parser.parse_args()
 
-    print("🚀 ActivityWatch AI 分类器")
+    print(" ActivityWatch AI 分类器")
     print(f"   启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
     # 1. 加载配置
@@ -908,7 +908,7 @@ def main():
     print(f"   AI 提供商: {provider_name} / {model}")
 
     # 2. 连接 ActivityWatch
-    print("\n📡 连接 ActivityWatch...")
+    print("\n连接 ActivityWatch...")
     client = connect_aw(config)
     bucket_id = get_window_bucket_name(client)
     print(f"   Bucket: {bucket_id}")
@@ -929,10 +929,10 @@ def main():
 
     if args.init:
         since = now - timedelta(hours=lookback_hours)
-        print(f"   🆕 初始化模式: 回溯 7 天")
+        print(f"     - 初始化模式: 回溯 7 天")
     elif args.force:
         since = now - timedelta(hours=lookback_hours)
-        print(f"   🔄 强制模式: 回溯 {lookback_hours} 小时")
+        print(f"     - 强制模式: 回溯 {lookback_hours} 小时")
     elif state.get("last_classification_time"):
         since = datetime.fromisoformat(state["last_classification_time"])
         # 确保不超过 lookback_hours
@@ -945,26 +945,26 @@ def main():
         print(f"   首次运行: 回溯 {lookback_hours} 小时")
 
     # 4. 拉取事件
-    print(f"\n📥 拉取窗口事件 ({local_str(since)} ~ {local_str(now)})...")
+    print(f"\n  - 拉取窗口事件 ({local_str(since)} ~ {local_str(now)})...")
     events = fetch_events(client, bucket_id, since, now)
     print(f"   拉取到 {len(events)} 条事件")
 
     if len(events) == 0:
-        print("   ⚠️ 没有新事件,跳过分类")
+        print("   [WARN] 没有新事件,跳过分类")
         return
 
     # 5. 预处理: 聚合去重
-    print(f"\n🔧 预处理事件(过滤 < {min_duration}s 的闪烁窗口)...")
+    print(f"\n  - 预处理事件(过滤 < {min_duration}s 的闪烁窗口)...")
     grouped = group_events(events, min_duration=min_duration)
     total_duration = sum(g["total_duration_seconds"] for g in grouped)
     print(f"   聚合后: {len(grouped)} 个独立活动,总时长 {total_duration / 3600:.1f} 小时")
 
     if len(grouped) == 0:
-        print("   ⚠️ 过滤后无有效事件,跳过分类")
+        print("   [WARN] 过滤后无有效事件,跳过分类")
         return
 
     # 6. 预分类: 已知应用直接归类,其余交给 AI
-    print(f"\n🏷️ 预分类已知应用...")
+    print(f"\n  - 预分类已知应用...")
     pre_classified, unknowns = pre_classify(grouped)
     print(f"   已知应用直接分类: {len(pre_classified)} 条")
     print(f"   需要 AI 判断: {len(unknowns)} 条")
@@ -974,18 +974,18 @@ def main():
 
     if unknowns:
         provider_name = config.get("providers", {}).get(config.get("provider", ""), {}).get("name", "AI")
-        print(f"\n🤖 调用 {provider_name} API 进行分类...")
+        print(f"\n[AI] 调用 {provider_name} API 进行分类...")
         try:
             ai_results = call_llm_api(config, unknowns)
             classifications.extend(ai_results)
         except Exception as e:
-            print(f"   ❌ 分类失败: {e}")
+            print(f"   [ERR] 分类失败: {e}")
             return
     else:
-        print(f"   ✅ 全部已知,无需调用 AI")
+        print(f"   [OK] 全部已知,无需调用 AI")
 
     if not classifications:
-        print("   ❌ 未获得分类结果")
+        print("   [ERR] 未获得分类结果")
         return
 
     total_ai = len(classifications) - len(pre_classified)
@@ -993,7 +993,7 @@ def main():
 
     # 7. 写入结果
     if args.dry_run:
-        print(f"\n🔍 [DRY RUN] 预览模式,不写入数据")
+        print(f"\n[DRY RUN] 预览模式,不写入数据")
         print_summary(classifications, grouped, len(events), total_duration)
     else:
         # 完整性检查：分类结果必须 100% 覆盖所有待分类条目
@@ -1001,10 +1001,10 @@ def main():
         actual = len(classifications)
         if actual < expected:
             missing = expected - actual
-            print(f"\n⚠️ 分类不完整: 应得 {expected} 条,实际 {actual} 条,缺少 {missing} 条")
+            print(f"\n[WARN] 分类不完整: 应得 {expected} 条,实际 {actual} 条,缺少 {missing} 条")
             print(f"   已跳过写入,状态未保存,下次运行将自动重试本批次")
         else:
-            print(f"\n💾 写入分类结果...")
+            print(f"\n  - 写入分类结果...")
             bucket_name = config["classification_bucket"]
             ensure_bucket(config)
             write_classifications(client, bucket_name, classifications, events, grouped)
@@ -1012,10 +1012,10 @@ def main():
             state["last_classification_time"] = now.isoformat()
             state["last_event_count"] = len(events)
             save_state(state)
-            print(f"   ✅ 状态已保存")
+            print(f"   [OK] 状态已保存")
 
     print(f"\n{'='*60}")
-    print(f"  ✅ 分类完成!")
+    print(f"  [OK] 分类完成!")
     print(f"  分类结果存储在 bucket: {config['classification_bucket']}")
     print(f"{'='*60}")
 
