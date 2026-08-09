@@ -88,6 +88,8 @@ pip install -r requirements.txt
 [2/2] 生成看板 → 自动打开浏览器
 ```
 
+如需重新初始化全部 7 天数据（例如怀疑分类有遗漏时），双击 `重新全量初始化.bat`。与日常运行脚本操作方式相同，但会强制全量重跑。
+
 **命令行用户**：
 
 ```bash
@@ -234,10 +236,13 @@ activitywatch-ai-classifier/
 ├── make_icon.py              # 生成 .ico 图标
 ├── requirements.txt          # Python 依赖
 ├── 一键刷新看板.bat           # Windows 一键运行脚本
+├── 重新全量初始化.bat          # 重新初始化 7 天数据
 ├── run_classifier.bat        # 仅运行分类器
 └── README.md                 # 本文件
 ```
+
 ---
+
 ## 已知问题
 
 ### 首次运行依赖安装提示失败
@@ -253,6 +258,10 @@ pip install -r requirements.txt
 ### 首次初始化耗时较长
 
 首次运行需要分类 7 天的全量数据，会调用多次 AI API，加载速度取决于网络和 API 响应时间，**属于正常现象**。后续增量运行仅处理最近数小时的数据，速度会快很多。
+
+### 偶发连接 ActivityWatch 失败
+
+运行时偶尔出现 `无法连接 ActivityWatch` 的提示，但 ActivityWatch 实际上正在运行。这是因为本地 HTTP 服务偶发延迟，**关闭当前窗口重新运行一次即可恢复**，通常在 1-2 次后正常。如持续失败，请检查 ActivityWatch 托盘图标是否在运行中。
 
 ---
 
@@ -295,7 +304,7 @@ MIT
 
 ## 问题反馈
 
-使用中遇到任何问题，请在 [Issues](https://github.com/tony-he-xhxk/activitywatch-ai-classifier/issues) 提交，并附上以下信息：
+使用中遇到任何问题，请在 [Issues](https://github.com) 提交，并附上以下信息：
 
 1. **完整的终端输出** — 从 `=== ActivityWatch AI: classify + dashboard ===` 到结束的全部文字（不要截图，直接复制文本）
 2. **系统环境** — 操作系统及版本、Python 版本（`python --version`）
