@@ -996,22 +996,23 @@ def main():
         print(f"\n🔍 [DRY RUN] 预览模式,不写入数据")
         print_summary(classifications, grouped, len(events), total_duration)
     else:
-        print(f"\n💾 写入分类结果...")
-        bucket_name = config["classification_bucket"]
-        ensure_bucket(config)
-        write_classifications(client, bucket_name, classifications, events, grouped)
-
-        # 更新状态——只在分类完整时保存(防止截断导致数据遗漏)
+        # 完整性检查：分类结果必须 100% 覆盖所有待分类条目
         expected = len(pre_classified) + len(unknowns)
         actual = len(classifications)
-        if actual >= expected * 0.9:
+        if actual < expected:
+            missing = expected - actual
+            print(f"\n⚠️ 分类不完整: 应得 {expected} 条,实际 {actual} 条,缺少 {missing} 条")
+            print(f"   已跳过写入,状态未保存,下次运行将自动重试本批次")
+        else:
+            print(f"\n💾 写入分类结果...")
+            bucket_name = config["classification_bucket"]
+            ensure_bucket(config)
+            write_classifications(client, bucket_name, classifications, events, grouped)
+
             state["last_classification_time"] = now.isoformat()
             state["last_event_count"] = len(events)
             save_state(state)
             print(f"   ✅ 状态已保存")
-        else:
-            missing = expected - actual
-            print(f"   ⚠️ 可能遗漏 {missing} 条分类(截断/失败),状态未保存,下次运行将重试")
 
     print(f"\n{'='*60}")
     print(f"  ✅ 分类完成!")
