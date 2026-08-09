@@ -237,6 +237,22 @@ activitywatch-ai-classifier/
 ├── run_classifier.bat        # 仅运行分类器
 └── README.md                 # 本文件
 ```
+---
+## 已知问题
+
+### 首次运行依赖安装提示失败
+
+如果事先没有运行 `pip install -r requirements.txt`，直接双击 `一键刷新看板.bat` 时会自动安装依赖。偶尔可能出现 `Failed to install dependencies` 的提示。**关闭当前窗口重新运行一次即可解决**，无需手动操作。
+
+我们建议在首次使用前，先在项目目录下手动执行：
+
+```bash
+pip install -r requirements.txt
+```
+
+### 首次初始化耗时较长
+
+首次运行需要分类 7 天的全量数据，会调用多次 AI API，加载速度取决于网络和 API 响应时间，**属于正常现象**。后续增量运行仅处理最近数小时的数据，速度会快很多。
 
 ---
 
