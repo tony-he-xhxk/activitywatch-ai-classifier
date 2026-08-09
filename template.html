@@ -122,11 +122,11 @@ function render(){
   var catEntries = Object.entries(catStats).sort(function(a,b){return b[1].duration-a[1].duration});
   var topCat=catEntries[0];
 
-  // Pie: 先算饼图数据（合并小类别），再更新 stats 卡片
+  // Pie: 先算饼图数据（合并极小类别），再更新 stats 卡片
   var pieData=[],otherDur=0,otherCount=0;
   catEntries.forEach(function(e){
     var pct=e[1].duration/totalDuration*100;
-    if(pct<2&&catEntries.length>7){otherDur+=e[1].duration;otherCount+=e[1].count}
+    if(pct<0.5&&catEntries.length>10){otherDur+=e[1].duration;otherCount+=e[1].count}
     else pieData.push({cat:e[0],duration:e[1].duration,count:e[1].count,pct:pct});
   });
   if(otherDur>0){
