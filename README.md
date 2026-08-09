@@ -1,2 +1,288 @@
-# activitywatch-ai-classifier
-给 ActivityWatch 加上 AI 驱动的自动分类层，告别手动打标签。
+# ActivityWatch AI Classifier
+
+> 给 [ActivityWatch](https://activitywatch.net/) 加上 AI 驱动的自动分类层，告别手动打标签。
+
+双击 `.bat` 脚本，自动读取窗口活动 → 调用 AI 分类 → 生成本地看板。数据全程留在你的电脑上。
+
+![license](https://img.shields.io/badge/license-MIT-blue)
+![python](https://img.shields.io/badge/python-3.10%2B-blue)
+![platform](https://img.shields.io/badge/platform-Windows-blue)
+![activitywatch](https://img.shields.io/badge/ActivityWatch-v0.13%2B-green)
+![ai](https://img.shields.io/badge/AI-DeepSeek%20%7C%20OpenAI%20%7C%20Custom-orange)
+
+---
+
+## 效果预览
+
+打开 `dashboard.html` 即可查看分类看板：
+
+- 📊 **饼图** — 各类别时间占比
+- 📈 **柱状图** — Top 15 活动排行
+- 📋 **明细表** — 每条事件详情
+- 📸 **一键长图** — 导出高清截图
+
+内置演示数据，无需配置即可预览。接上 ActivityWatch 后自动读取真实数据。
+
+---
+
+## 功能
+
+- 🔌 从 ActivityWatch 自动读取窗口事件
+- 🤖 DeepSeek / OpenAI / 自定义 API 驱动分类（17 个细分类别）
+- ⚡ 已知应用直接归类，省 API 调用
+- 📝 `hot-rule.txt` 自定义修正规则，秒级生效
+- 🎨 类别颜色、已知应用、站点映射全在配置文件中，开箱可改
+- 📊 自包含 HTML 看板（数据内嵌，双击即开，无跨域）
+- 🕐 按天精确筛选（今天 / 3天 / 7天）
+- 🖼️ 多尺寸 `.ico` 图标
+
+---
+
+## 快速开始
+
+### 1. 前置要求
+
+- Python 3.10+
+- [ActivityWatch](https://activitywatch.net/) 已在后台运行
+
+如果 ActivityWatch 使用了非默认端口，在 `config.json` 中修改：
+
+```json
+{
+    "aw_host": "127.0.0.1",
+    "aw_port": 5600
+}
+```
+
+### 2. 安装依赖
+
+```bash
+pip install -r requirements.txt
+```
+
+### 3. 配置 API
+
+编辑 `config.json`，填写你的 API Key：
+
+```json
+{
+    "provider": "deepseek",
+    "providers": {
+        "deepseek": {
+            "api_key": "sk-your-key-here",
+            "model": "deepseek-chat",
+            "base_url": "https://api.deepseek.com"
+        }
+    }
+}
+```
+
+支持 DeepSeek、OpenAI、及任意 OpenAI 兼容接口。改 `provider` 字段即可切换。
+
+### 4. 运行
+
+**Windows 用户** — 双击 `一键刷新看板.bat`：
+
+```
+[1/2] AI 分类（首次自动做 7 天全量，后续增量）
+[2/2] 生成看板 → 自动打开浏览器
+```
+
+**命令行用户**：
+
+```bash
+# 首次运行（全量初始化 7 天数据）
+python ai_classifier.py --init
+
+# 后续增量运行（默认 12h）
+python ai_classifier.py
+
+# 生成看板
+python make_dashboard.py
+
+# 生成演示看板（虚构数据）
+python make_demo.py
+```
+
+---
+
+## 分类类别
+
+| 类别 | 示例 |
+|------|------|
+| AI对话 | DeepSeek、ChatGPT、Kimi |
+| 编程开发 | VS Code、Terminal、Git |
+| 技术社区 | GitHub、Stack Overflow、掘金 |
+| 技术搜索 | 百度/Google 技术搜索 |
+| 技术文档/API | API 平台、云控制台 |
+| 文档写作 | WPS、Notepad、Obsidian |
+| 知识学习 | B站教程、Wikipedia |
+| 通讯社交 | QQ、微信、邮箱 |
+| 视频娱乐 | B站、YouTube |
+| 社交媒体 | 知乎、微博、小红书 |
+| 购物消费 | 淘宝、京东 |
+| 游戏 | Steam |
+| 资讯阅读 | 新闻、36氪 |
+| 系统工具 | 文件管理器、任务管理器 |
+| 虚拟机/远程 | VMware、RDP |
+| 文件传输 | 迅雷、网盘 |
+| 其他 | 未识别 |
+
+---
+
+## 自定义配置
+
+### 分类提示词
+
+编辑 `prompt.txt` 可修改 AI 分类的提示词和类别定义。支持所有语言，文件不存在时使用内置默认。
+
+### 已知应用映射
+
+编辑 `config.json` 的 `known_apps` 字段，添加你常用的应用及其默认分类：
+
+```json
+{
+    "known_apps": {
+        "YourApp.exe": "编程开发",
+        "Game.exe": "游戏"
+    }
+}
+```
+
+匹配大小写不敏感。这些应用直接归类，不会调用 AI。
+
+### 浏览器站点识别
+
+编辑 `site-patterns.json` 可扩展现有的 60+ 站点关键词映射。格式为二维数组，每项 `["关键词", "标签"]`：
+
+```json
+[
+    ["DeepSeek", "AI对话-DeepSeek"],
+    ["GitHub", "技术社区-GitHub"],
+    ["B站", "视频-B站"],
+    ["你的新站点", "对应的标签"]
+]
+```
+
+标签格式为 `类别-站点名`，类别名需与分类提示词中定义的 17 个类别一致。
+
+### 热规则修正
+
+编辑 `hot-rule.txt`，用自然语言写修正规则，保存后下次分类自动生效：
+
+```
+当窗口标题包含"腾讯文档"时，应分类为"文档写作"
+标题为"新标签页"时，应分类为"系统工具"
+!当应用名为"LockApp.exe"时，应分类为"系统工具"  ← ! 开头 = 禁用
+```
+
+### API 参数调优
+
+`config.json` 的 `api` 字段可调整 LLM 调用行为：
+
+```json
+{
+    "api": {
+        "batch_size": 8,
+        "max_retries": 2,
+        "timeout_seconds": 180,
+        "temperature": 0.1,
+        "max_tokens": 8192
+    }
+}
+```
+
+| 参数 | 默认值 | 作用 |
+|------|--------|------|
+| `batch_size` | 8 | 每批发送给 AI 的条目数 |
+| `max_retries` | 2 | 失败后的重试次数 |
+| `timeout_seconds` | 180 | 单次 API 请求超时（秒） |
+| `temperature` | 0.1 | 输出随机性（0=确定，1=创意） |
+| `max_tokens` | 8192 | AI 响应的最大 token 数 |
+
+**常见问题对应调参**：
+
+| 现象 | 调哪个 | 怎么调 |
+|------|--------|--------|
+| 频繁报「JSON 无法修复」 | `batch_size` | 减小，如 8 → 6 或 4 |
+| 网络慢、请求超时 | `timeout_seconds` | 增大，如 180 → 300 |
+| 分类结果不稳定、每次不同 | `temperature` | 减小，如 0.1 → 0 |
+| 某批次总是失败且重试无效 | `batch_size` | 减小 + `max_retries` 增大 |
+| 响应被截断但 batch_size 已很小 | `max_tokens` | 增大，如 8192 → 16384 |
+| 使用 OpenAI 等更快的 API | `batch_size` | 可适当增大，如 8 → 15 |
+
+### 类别颜色
+
+`config.json` 的 `category_colors` 字段定义看板中各类别的显示颜色，修改后重新生成看板即可生效。
+
+---
+
+## 文件说明
+
+```
+activitywatch-ai-classifier/
+├── config.json               # AI 提供商、应用映射、类别颜色、API 参数
+├── ai_classifier.py          # 核心分类引擎
+├── make_dashboard.py         # 生成真实数据看板
+├── make_demo.py              # 生成演示看板（虚构数据）
+├── template.html             # HTML 看板模板（共享）
+├── prompt.txt                # AI 分类提示词
+├── site-patterns.json        # 浏览器站点关键词映射
+├── hot-rule.txt              # 自定义修正规则
+├── dashboard.html            # 看板（演示数据，双击打开）
+├── demo_dashboard.html       # 演示看板（虚构数据副本）
+├── make_icon.py              # 生成 .ico 图标
+├── requirements.txt          # Python 依赖
+├── 一键刷新看板.bat           # Windows 一键运行脚本
+├── run_classifier.bat        # 仅运行分类器
+└── README.md                 # 本文件
+```
+
+---
+
+## 常见问题
+
+**Q: 首次运行报 "JSON 无法修复"？**
+
+依赖的网络 API 偶发截断，脚本已内置重试 + 正则兜底。如果持续失败，检查 API Key 是否正确，或调整 `config.json` 中 `api.batch_size` 降低批次大小。
+
+**Q: 如何更换 AI 提供商？**
+
+修改 `config.json` 的 `provider` 字段（支持 `deepseek` / `openai` / `custom`），填入对应的 `api_key` 和 `base_url` 即可。
+
+**Q: 看板数据会不会泄露？**
+
+不会。所有数据内嵌在本地 HTML 中，不上传任何服务器。但注意：真实看板文件包含你的活动记录，不要发给别人。发给别人请用 `demo_dashboard.html`。
+
+**Q: 时间显示不准？**
+
+分类器后台全程 UTC 计算，控制台已转为本地时间。看板使用浏览器本地时区筛选。如需调整时区，修改 `config.json` 的 `timezone_offset`（默认 8 = UTC+8）。
+
+**Q: 装了新软件怎么让它自动识别？**
+
+在 `config.json` 的 `known_apps` 里加一行 `"新应用.exe": "类别名"` 即可，不需要改代码。
+
+**Q: ActivityWatch 端口不是 5600？**
+
+在 `config.json` 的 `aw_port` 字段改为你实际的端口。`aw_host` 也可以修改 IP 地址。
+
+**Q: 如何添加新的分类类别？**
+
+编辑 `prompt.txt` 添加类别定义，再在 `config.json` 的 `category_colors` 里配上颜色，重新生成看板即可。
+
+---
+
+## License
+
+MIT
+
+
+## 问题反馈
+
+使用中遇到任何问题，请在 [Issues](https://github.com/tony-he-xhxk/activitywatch-ai-classifier/issues) 提交，并附上以下信息：
+
+1. **完整的终端输出** — 从 `=== ActivityWatch AI: classify + dashboard ===` 到结束的全部文字（不要截图，直接复制文本）
+2. **系统环境** — 操作系统及版本、Python 版本（`python --version`）
+3. **操作步骤** — 做了什么操作触发的（首次运行 / 正常刷新 / 特殊参数）
+
+提供完整信息可以帮助快速定位问题，避免多轮来回沟通。
