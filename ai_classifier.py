@@ -77,7 +77,7 @@ def load_rules():
     warnings.extend(conflicts)
 
     if warnings:
-        print(f"  [!]  hot-rule.txt 规则冲突警告:")
+        print(f"  ⚚  hot-rule.txt 规则冲突警告:")
         for w in warnings:
             print(f"     {w}")
 
@@ -164,36 +164,124 @@ def fetch_events(client, bucket_id, since: datetime, until: datetime):
 
 # ---------- 事件预处理 ----------
 
-# 浏览器进程名集合（用于识别浏览器窗口）—— 优先从 config 读取
-def _get_browser_apps(config):
-    return set(config.get("browser_apps") or _DEFAULT_BROWSER_APPS)
-
-def _get_known_apps(config):
-    return config.get("known_apps") or _DEFAULT_KNOWN_APPS
-
-def _get_service_patterns(config):
-    path = SCRIPT_DIR / "site-patterns.json"
-    if path.exists():
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            pass
-    return _DEFAULT_SERVICE_PATTERNS
-
-_DEFAULT_BROWSER_APPS = {
+# 浏览器进程名集合(用于识别浏览器窗口)
+BROWSER_APPS = {
     "chrome.exe", "msedge.exe", "firefox.exe", "brave.exe",
     "opera.exe", "chromium.exe", "360chrome.exe", "sogouexplorer.exe",
 }
-_DEFAULT_KNOWN_APPS = {
-    "WorkBuddy.exe": "AI对话",
-    "Code.exe": "编程开发", "Terminal.exe": "编程开发",
-    "explorer.exe": "系统工具", "vmware.exe": "虚拟机/远程",
-    "QQ.exe": "通讯社交", "Weixin.exe": "通讯社交",
+
+# 已知桌面应用的分类(不需要调用 AI,直接归类)
+KNOWN_APPS = {
+    "WorkBuddy.exe":          "AI对话",
+    "Code.exe":               "编程开发",
+    "devenv.exe":             "编程开发",
+    "pycharm64.exe":          "编程开发",
+    "idea64.exe":             "编程开发",
+    "clion64.exe":            "编程开发",
+    "webstorm64.exe":         "编程开发",
+    "wps.exe":                "文档写作",
+    "WINWORD.EXE":            "文档写作",
+    "EXCEL.EXE":              "文档写作",
+    "POWERPNT.EXE":           "文档写作",
+    "Acrobat.exe":            "文档写作",
+    "QQ.exe":                 "通讯社交",
+    "WeChat.exe":             "通讯社交",
+    "DingTalk.exe":           "通讯社交",
+    "Feishu.exe":             "通讯社交",
+    "vmware.exe":             "虚拟机/远程",
+    "VirtualBox.exe":         "虚拟机/远程",
+    "mstsc.exe":              "虚拟机/远程",
+    "explorer.exe":           "系统工具",
+    "Taskmgr.exe":            "系统工具",
+    "notepad.exe":            "文档写作",
+    "notepad++.exe":          "编程开发",
+    "Obsidian.exe":           "知识学习",
+    "Notion.exe":             "知识学习",
+    "steam.exe":              "游戏",
+    "Spotify.exe":            "视频娱乐",
+    "cloudmusic.exe":         "视频娱乐",
+    "Thunder.exe":            "文件传输",
+    "IDMan.exe":              "文件传输",
+    "ollama app.exe":         "AI对话",
+    "Cursor.exe":             "编程开发",
+    "Trae.exe":               "编程开发",
+    "Terminal.exe":           "编程开发",
+    "WindowsTerminal.exe":    "编程开发",
 }
-_DEFAULT_SERVICE_PATTERNS = [
-    ("DeepSeek", "AI对话-DeepSeek"), ("ChatGPT", "AI对话-ChatGPT"),
-    ("GitHub", "技术社区-GitHub"), ("B站", "视频-B站"),
+
+# 已知服务/站点的关键词映射(用于从标题中提取站点名)
+SERVICE_PATTERNS = [
+    # AI 对话平台
+    ("DeepSeek", "AI对话-DeepSeek"),
+    ("ChatGPT", "AI对话-ChatGPT"),
+    ("Claude", "AI对话-Claude"),
+    ("Kimi", "AI对话-Kimi"),
+    ("通义千问", "AI对话-通义千问"),
+    ("文心一言", "AI对话-文心一言"),
+    ("豆包", "AI对话-豆包"),
+    ("元宝", "AI对话-元宝"),
+    # 技术社区
+    ("GitHub", "技术社区-GitHub"),
+    ("Stack Overflow", "技术社区-StackOverflow"),
+    ("CSDN", "技术社区-CSDN"),
+    ("掘金", "技术社区-掘金"),
+    ("SegmentFault", "技术社区-SegmentFault"),
+    ("博客园", "技术社区-博客园"),
+    ("InfoQ", "技术社区-InfoQ"),
+    ("V2EX", "技术社区-V2EX"),
+    # 视频平台
+    ("Bilibili", "视频-B站"),
+    ("bilibili", "视频-B站"),
+    ("YouTube", "视频-YouTube"),
+    ("腾讯视频", "视频-腾讯视频"),
+    ("爱奇艺", "视频-爱奇艺"),
+    ("优酷", "视频-优酷"),
+    ("抖音", "视频-抖音"),
+    ("斗鱼", "视频-斗鱼"),
+    ("虎牙", "视频-虎牙"),
+    # 社交媒体
+    ("微博", "社交-微博"),
+    ("知乎", "社交-知乎"),
+    ("小红书", "社交-小红书"),
+    ("Twitter", "社交-Twitter"),
+    ("Reddit", "社交-Reddit"),
+    ("豆瓣", "社交-豆瓣"),
+    ("贴吧", "社交-贴吧"),
+    ("NGA", "社交-NGA"),
+    # 购物
+    ("淘宝", "购物-淘宝"),
+    ("天猫", "购物-天猫"),
+    ("京东", "购物-京东"),
+    ("拼多多", "购物-拼多多"),
+    ("美团", "购物-美团"),
+    ("饿了么", "购物-饿了么"),
+    ("Amazon", "购物-Amazon"),
+    # 文档 / 知识
+    ("Notion", "知识管理-Notion"),
+    ("Obsidian", "知识管理-Obsidian"),
+    ("飞书文档", "文档-飞书"),
+    ("腾讯文档", "文档-腾讯文档"),
+    ("语雀", "文档-语雀"),
+    ("Google Docs", "文档-GoogleDocs"),
+    ("Wikipedia", "知识-维基百科"),
+    # 邮箱
+    ("Gmail", "通讯-邮箱"),
+    ("QQ邮箱", "通讯-邮箱"),
+    ("Outlook", "通讯-邮箱"),
+    ("网易邮箱", "通讯-邮箱"),
+    # 搜索(看是否有明确的技术/学习意图,没有则归搜索)
+    ("百度", "搜索-百度"),
+    ("Google", "搜索-Google"),
+    ("Bing", "搜索-Bing"),
+    # 云平台 / API
+    ("开放平台", "技术-API平台"),
+    ("API", "技术-API"),
+    ("Console", "技术-云控制台"),
+    # 新闻 / 资讯
+    ("今日头条", "资讯-头条"),
+    ("腾讯新闻", "资讯-新闻"),
+    ("36氪", "资讯-36氪"),
+    ("虎嗅", "资讯-虎嗅"),
 ]
 
 
@@ -205,7 +293,7 @@ def simplify_title(title: str) -> str:
     return title
 
 
-def extract_browser_site(title: str, config: dict = None) -> str:
+def extract_browser_site(title: str) -> str:
     """
     从浏览器窗口标题中提取访问的服务/站点名. 
     返回格式: "服务类型-站点名",无法识别时返回空字符串. 
@@ -220,8 +308,7 @@ def extract_browser_site(title: str, config: dict = None) -> str:
             return ""
 
     # 1. 按 SERVICE_PATTERNS 匹配关键词
-    patterns = _get_service_patterns(config) if config else _DEFAULT_SERVICE_PATTERNS
-    for keyword, label in patterns:
+    for keyword, label in SERVICE_PATTERNS:
         if keyword.lower() in title.lower():
             return label
 
@@ -233,9 +320,9 @@ def extract_browser_site(title: str, config: dict = None) -> str:
             if len(parts) >= 3:
                 return parts[-2].strip()
 
-    # 3. 尝试从 "  X  " (GitHub 等使用) 格式提取
-    if "  " in title:
-        dot_parts = title.split("  ")
+    # 3. 尝试从 " · X · " (GitHub 等使用) 格式提取
+    if " · " in title:
+        dot_parts = title.split(" · ")
         for part in dot_parts[1:]:
             part = part.strip()
             if "/" in part and len(part) < 60:
@@ -250,7 +337,7 @@ def extract_browser_site(title: str, config: dict = None) -> str:
     return ""
 
 
-def group_events(events, min_duration: float = 5.0, config: dict = None):
+def group_events(events, min_duration: float = 5.0):
     """
     将事件按 (app, simplified_title) 分组聚合. 
     对浏览器事件会额外提取站点名,用于更精细的分类. 
@@ -298,8 +385,8 @@ def group_events(events, min_duration: float = 5.0, config: dict = None):
             "last_seen": info["last_seen"],
         }
         # 如果是浏览器,附加站点信息
-        if app.lower() in (_get_browser_apps(config) if config else _DEFAULT_BROWSER_APPS):
-            site = extract_browser_site(title, config)
+        if app.lower() in BROWSER_APPS:
+            site = extract_browser_site(title)
             if site:
                 entry["browser_site"] = site
         result.append(entry)
@@ -307,24 +394,52 @@ def group_events(events, min_duration: float = 5.0, config: dict = None):
     return result
 
 
-# ---------- DeepSeek API 分类 ----------
+# ---------- LLM API 分类 ----------
 
-def _load_prompt():
-    """从 prompt.txt 加载分类提示词（文件不存在时使用内置默认）"""
-    prompt_path = SCRIPT_DIR / "prompt.txt"
-    if prompt_path.exists():
-        return prompt_path.read_text(encoding="utf-8")
-    # 内置默认（兜底）
-    return """你是一个电脑活动分类助手. 分析以下应用窗口,将其归入最合适的类别. 
-【类别定义】17个类别: 编程开发, AI对话, 技术社区, 技术搜索, 技术文档/API,
-文档写作, 知识学习, 通讯社交, 视频娱乐, 社交媒体, 购物消费, 游戏,
-资讯阅读, 系统工具, 虚拟机/远程, 文件传输, 其他.
-请输出JSON: {"classifications": [{"app":"...","title":"...","category":"...","reason":"..."}]}
+CLASSIFICATION_PROMPT = """你是一个电脑活动分类助手. 分析以下应用窗口,将其归入最合适的类别. 
+
+【类别定义 — 按精细度排序,优先匹配具体类别】
+1. 编程开发: VS Code, PyCharm, JetBrains IDE, Cursor, Terminal, Git Bash, API测试工具(Postman)
+2. AI对话: DeepSeek, ChatGPT, Claude, Kimi, Ollama, 通义千问, 文心一言, 豆包, 元宝等AI平台
+3. 技术社区: GitHub, Stack Overflow, CSDN, 掘金, SegmentFault, 博客园, InfoQ, V2EX
+4. 技术搜索: 百度/Google/Bing搜索编程/技术类问题(标题含技术关键词)
+5. 技术文档/API: 各类技术文档, API平台, 云控制台(AWS/Azure/阿里云), 开放平台
+6. 文档写作: WPS, Office(Word/Excel/PPT), PDF, Notion, Obsidian, 飞书文档, 腾讯文档, 语雀
+7. 知识学习: 维基百科, 在线课程(MOOC/B站教程), 学术论文, 技术文章阅读
+8. 通讯社交: QQ, 微信, 钉钉, 飞书, 企业微信, 邮件(Gmail/Outlook/QQ邮箱), Slack
+9. 视频娱乐: Bilibili, YouTube, 腾讯视频, 爱奇艺, 优酷, 抖音, 斗鱼, 虎牙
+10. 社交媒体: 微博, 知乎, 小红书, Twitter/X, Reddit, 豆瓣, 贴吧, NGA
+11. 购物消费: 淘宝, 京东, 拼多多, 美团, 饿了么, Amazon
+12. 游戏: Steam, Epic, 各类游戏客户端/启动器
+13. 资讯阅读: 今日头条, 腾讯新闻, 36氪, 虎嗅, 新闻网站
+14. 系统工具: 文件管理器, 任务管理器, 系统设置, 控制面板, 注册表
+15. 虚拟机/远程: VMware, VirtualBox, RDP, SSH客户端, 远程桌面
+16. 文件传输: 下载工具(迅雷/IDM), 网盘(百度网盘/微云), FTP
+17. 其他: 无法归入以上的应用或页面
+
+【分类规则 — 重要!】
+- "浏览器站点"列已预提取了访问的具体网站/服务,请直接根据它判断类别
+- 例如: "AI对话-DeepSeek" -> AI对话；"技术社区-GitHub" -> 技术社区
+- 如果没有预提取到站点名,则根据窗口标题中的关键词自行判断
+- 非浏览器应用(app不以.exe结尾的检查app名): 根据应用功能归入对应类别
+- 同类优先选具体类别. 例如 Ollama -> AI对话,不是编程开发
+- 遇到不确定的,选"其他",不要强行分类
+
+【输入格式: 应用名 | 浏览器站点 | 窗口标题 | 总时长(秒)】
+("浏览器站点"列可能为空,表示非浏览器或未识别站点)
+
+【输出格式 — 严格JSON,不要任何额外文字】
+{
+  "classifications": [
+    {"app": "应用名", "title": "窗口标题", "category": "类别名", "reason": "判断依据"}
+  ]
+}
+
 以下是待分类活动: 
 """
 
 
-def pre_classify(grouped_entries, config=None):
+def pre_classify(grouped_entries):
     """
     预分类: 将 KNOWN_APPS 中的应用直接归类,只把需要 AI 判断的返回. 
     返回 (pre_classified, unknowns)
@@ -338,7 +453,7 @@ def pre_classify(grouped_entries, config=None):
         app = entry["app"]
         # 大小写不敏感匹配
         matched = False
-        for known_app, category in _get_known_apps(config).items():
+        for known_app, category in KNOWN_APPS.items():
             if app.lower() == known_app.lower():
                 pre_classified.append({
                     "app": app,
@@ -358,7 +473,7 @@ def pre_classify(grouped_entries, config=None):
 
 
 def build_classification_request(entries, model, base_url, api_key, rules_prompt=""):
-    """构建 DeepSeek API 请求"""
+    """构建 LLM API 请求"""
     input_lines = []
     for entry in entries:
         app = entry["app"]
@@ -369,7 +484,7 @@ def build_classification_request(entries, model, base_url, api_key, rules_prompt
         input_lines.append(line)
 
     user_message = "\n".join(input_lines)
-    full_prompt = _load_prompt() + "\n" + user_message
+    full_prompt = CLASSIFICATION_PROMPT + "\n" + user_message
     if rules_prompt:
         full_prompt += "\n" + rules_prompt
 
@@ -415,12 +530,21 @@ def _resolve_provider(config):
             f"请先在 config.json 的 providers.{provider_id}.api_key 中填写 API Key"
         )
 
-    model = provider.get("model", "deepseek-chat")
-    base_url = provider.get("base_url", "https://api.deepseek.com").rstrip("/")
+    model = provider.get("model")
+    if not model:
+        raise ValueError(
+            f"请先在 config.json 的 providers.{provider_id}.model 中填写模型名称"
+        )
+    base_url = provider.get("base_url")
+    if not base_url:
+        raise ValueError(
+            f"请先在 config.json 的 providers.{provider_id}.base_url 中填写 API 地址"
+        )
+    base_url = base_url.rstrip("/")
     return api_key, model, base_url
 
 
-def call_deepseek_api(config, entries):
+def call_llm_api(config, entries):
     """调用 LLM API 进行分类,返回分类结果列表"""
     api_key, model, base_url = _resolve_provider(config)
 
@@ -428,7 +552,7 @@ def call_deepseek_api(config, entries):
     enabled_rules, disabled_rules, warnings = load_rules()
     rules_prompt = build_rules_prompt(enabled_rules)
     if rules_prompt:
-        print(f"  加载 {len(enabled_rules)} 条自定义规则"
+        print(f"  📋 加载 {len(enabled_rules)} 条自定义规则"
               + (f"({len(disabled_rules)} 条已禁用)" if disabled_rules else ""))
 
     # 每批 8 条,避免 JSON 响应太长被截断
@@ -456,7 +580,7 @@ def call_deepseek_api(config, entries):
                     continue  # 重试
                 if isinstance(result, list) and len(result) < len(batch) * 0.3:
                     # 分类结果太少,可能是截断,重试
-                    print(f"  [!] 批次 {batch_num}: 仅获得 {len(result)}/{len(batch)} 条,重试...")
+                    print(f"  ⚠️ 批次 {batch_num}: 仅获得 {len(result)}/{len(batch)} 条,重试...")
                     continue
                 all_classifications.extend(result)
                 break
@@ -475,11 +599,11 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     try:
         resp = requests.post(url, headers=headers, json=payload, timeout=180)
     except Exception as e:
-        print(f"   批次 {label}: 网络错误 - {e}")
+        print(f"  ❌ 批次 {label}: 网络错误 - {e}")
         return None
 
     if resp.status_code != 200:
-        print(f"   批次 {label}: HTTP {resp.status_code} - {resp.text[:200]}")
+        print(f"  ❌ 批次 {label}: HTTP {resp.status_code} - {resp.text[:200]}")
         return None
 
     result = resp.json()
@@ -489,7 +613,7 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     try:
         parsed = json.loads(content)
         classifications = parsed.get("classifications", [])
-        print(f"  批次 {label}: {len(classifications)} 条")
+        print(f"  ✅ 批次 {label}: {len(classifications)} 条")
         return classifications
     except json.JSONDecodeError:
         pass
@@ -499,7 +623,7 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
         content_fixed = _fix_truncated_json(content)
         parsed = json.loads(content_fixed)
         classifications = parsed.get("classifications", [])
-        print(f"  批次 {label}: 修复后获得 {len(classifications)} 条")
+        print(f"  🔧 批次 {label}: 修复后获得 {len(classifications)} 条")
         return classifications
     except json.JSONDecodeError:
         pass
@@ -507,10 +631,10 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     # 最后手段: 正则从碎片中提取单个分类对象
     extracted = _extract_classifications_regex(content)
     if extracted:
-        print(f"  批次 {label}: 正则提取 {len(extracted)} 条")
+        print(f"  🩹 批次 {label}: 正则提取 {len(extracted)} 条")
         return extracted
 
-    print(f"   批次 {label}: JSON 无法修复,原始内容前200字符: {content[:200]}")
+    print(f"  ❌ 批次 {label}: JSON 无法修复,原始内容前200字符: {content[:200]}")
     return None
 
 
@@ -614,9 +738,9 @@ def ensure_bucket(config):
         json=payload,
     )
     if resp.status_code in (200, 201):
-        print(f"  创建新 bucket: {bucket_id}")
+        print(f"  📦 创建新 bucket: {bucket_id}")
     else:
-        print(f"  [!] 创建 bucket 返回 {resp.status_code}: {resp.text[:200]}")
+        print(f"  ⚠️ 创建 bucket 返回 {resp.status_code}: {resp.text[:200]}")
 
 
 def write_classifications(client, bucket_id, classifications, raw_events, grouped_entries):
@@ -661,9 +785,9 @@ def write_classifications(client, bucket_id, classifications, raw_events, groupe
                     if resp.status_code in (200, 204):
                         deleted += 1
         if deleted > 0:
-            print(f"  清理 {deleted} 条旧数据")
+            print(f"  🧹 清理 {deleted} 条旧数据")
     except Exception as e:
-        print(f"  [!] 清理旧数据时出现警告: {e}")
+        print(f"  ⚠️ 清理旧数据时出现警告: {e}")
 
     # 4. 为每条原始事件创建分类事件(保留原始时间戳和时长)
     events_to_insert = []
@@ -705,11 +829,11 @@ def write_classifications(client, bucket_id, classifications, raw_events, groupe
         events_to_insert.append(classification_event)
 
     if skipped > 0:
-        print(f"  [!] {skipped} 条事件未匹配到分类(跳过)")
+        print(f"  ⚠️ {skipped} 条事件未匹配到分类(跳过)")
 
     if events_to_insert:
         client.insert_events(bucket_id, events_to_insert)
-        print(f"  写入 {len(events_to_insert)} 条分类事件到 {bucket_id}")
+        print(f"  💾 写入 {len(events_to_insert)} 条分类事件到 {bucket_id}")
 
 
 # ---------- 统计报告 ----------
@@ -717,7 +841,7 @@ def write_classifications(client, bucket_id, classifications, raw_events, groupe
 def print_summary(classifications, grouped_entries, total_events, total_duration):
     """打印分类统计摘要"""
     print(f"\n{'='*60}")
-    print(f"  分类概览")
+    print(f"  📊 分类概览")
     print(f"{'='*60}")
     print(f"  处理事件数: {total_events}")
     print(f"  总时长: {total_duration / 3600:.1f} 小时")
@@ -736,10 +860,10 @@ def print_summary(classifications, grouped_entries, total_events, total_duration
         category = cat_map.get(key, "未分类")
         cat_stats[category] += entry["total_duration_seconds"]
 
-    print(f"\n  各类别时长分布:")
+    print(f"\n  📈 各类别时长分布:")
     for cat, dur in sorted(cat_stats.items(), key=lambda x: x[1], reverse=True):
         pct = (dur / total_duration * 100) if total_duration > 0 else 0
-        bar = "" * int(pct / 5) + "" * (20 - int(pct / 5))
+        bar = "█" * int(pct / 5) + "░" * (20 - int(pct / 5))
         print(f"  {bar} {cat:16s}  {dur/60:5.0f}min ({pct:4.1f}%)")
 
     print(f"\n  Top 10 活动:")
@@ -768,7 +892,7 @@ def main():
     parser.add_argument("--force", action="store_true", help="忽略上次运行时间,强制全量分类")
     args = parser.parse_args()
 
-    print("ActivityWatch AI 分类器")
+    print("🚀 ActivityWatch AI 分类器")
     print(f"   启动时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
     # 1. 加载配置
@@ -784,7 +908,7 @@ def main():
     print(f"   AI 提供商: {provider_name} / {model}")
 
     # 2. 连接 ActivityWatch
-    print("\n连接 ActivityWatch...")
+    print("\n📡 连接 ActivityWatch...")
     client = connect_aw(config)
     bucket_id = get_window_bucket_name(client)
     print(f"   Bucket: {bucket_id}")
@@ -805,10 +929,10 @@ def main():
 
     if args.init:
         since = now - timedelta(hours=lookback_hours)
-        print(f"   初始化模式: 回溯 7 天")
+        print(f"   🆕 初始化模式: 回溯 7 天")
     elif args.force:
         since = now - timedelta(hours=lookback_hours)
-        print(f"   强制模式: 回溯 {lookback_hours} 小时")
+        print(f"   🔄 强制模式: 回溯 {lookback_hours} 小时")
     elif state.get("last_classification_time"):
         since = datetime.fromisoformat(state["last_classification_time"])
         # 确保不超过 lookback_hours
@@ -817,36 +941,31 @@ def main():
             since = earliest
         print(f"   上次分类: {local_str(since)}")
     else:
-        # 首次运行: 自动做 7 天全量初始化 (除非显式指定了 --hours)
-        if not args.hours:
-            since = now - timedelta(hours=168)
-            print(f"   首次运行: 自动回溯 168 小时 (7 天全量初始化)")
-        else:
-            since = now - timedelta(hours=lookback_hours)
-            print(f"   首次运行: 回溯 {lookback_hours} 小时")
+        since = now - timedelta(hours=lookback_hours)
+        print(f"   首次运行: 回溯 {lookback_hours} 小时")
 
     # 4. 拉取事件
-    print(f"\n拉取窗口事件 ({local_str(since)} ~ {local_str(now)})...")
+    print(f"\n📥 拉取窗口事件 ({local_str(since)} ~ {local_str(now)})...")
     events = fetch_events(client, bucket_id, since, now)
     print(f"   拉取到 {len(events)} 条事件")
 
     if len(events) == 0:
-        print("   [!] 没有新事件,跳过分类")
+        print("   ⚠️ 没有新事件,跳过分类")
         return
 
     # 5. 预处理: 聚合去重
-    print(f"\n预处理事件(过滤 < {min_duration}s 的闪烁窗口)...")
-    grouped = group_events(events, min_duration=min_duration, config=config)
+    print(f"\n🔧 预处理事件(过滤 < {min_duration}s 的闪烁窗口)...")
+    grouped = group_events(events, min_duration=min_duration)
     total_duration = sum(g["total_duration_seconds"] for g in grouped)
     print(f"   聚合后: {len(grouped)} 个独立活动,总时长 {total_duration / 3600:.1f} 小时")
 
     if len(grouped) == 0:
-        print("   [!] 过滤后无有效事件,跳过分类")
+        print("   ⚠️ 过滤后无有效事件,跳过分类")
         return
 
     # 6. 预分类: 已知应用直接归类,其余交给 AI
-    print(f"\n预分类已知应用...")
-    pre_classified, unknowns = pre_classify(grouped, config=config)
+    print(f"\n🏷️ 预分类已知应用...")
+    pre_classified, unknowns = pre_classify(grouped)
     print(f"   已知应用直接分类: {len(pre_classified)} 条")
     print(f"   需要 AI 判断: {len(unknowns)} 条")
 
@@ -855,18 +974,18 @@ def main():
 
     if unknowns:
         provider_name = config.get("providers", {}).get(config.get("provider", ""), {}).get("name", "AI")
-        print(f"\n调用 {provider_name} API 进行分类...")
+        print(f"\n🤖 调用 {provider_name} API 进行分类...")
         try:
-            ai_results = call_deepseek_api(config, unknowns)
+            ai_results = call_llm_api(config, unknowns)
             classifications.extend(ai_results)
         except Exception as e:
-            print(f"    分类失败: {e}")
+            print(f"   ❌ 分类失败: {e}")
             return
     else:
-        print(f"   全部已知,无需调用 AI")
+        print(f"   ✅ 全部已知,无需调用 AI")
 
     if not classifications:
-        print("    未获得分类结果")
+        print("   ❌ 未获得分类结果")
         return
 
     total_ai = len(classifications) - len(pre_classified)
@@ -874,10 +993,10 @@ def main():
 
     # 7. 写入结果
     if args.dry_run:
-        print(f"\n[DRY RUN] 预览模式,不写入数据")
+        print(f"\n🔍 [DRY RUN] 预览模式,不写入数据")
         print_summary(classifications, grouped, len(events), total_duration)
     else:
-        print(f"\n写入分类结果...")
+        print(f"\n💾 写入分类结果...")
         bucket_name = config["classification_bucket"]
         ensure_bucket(config)
         write_classifications(client, bucket_name, classifications, events, grouped)
@@ -889,13 +1008,13 @@ def main():
             state["last_classification_time"] = now.isoformat()
             state["last_event_count"] = len(events)
             save_state(state)
-            print(f"   状态已保存")
+            print(f"   ✅ 状态已保存")
         else:
             missing = expected - actual
-            print(f"   [!] 可能遗漏 {missing} 条分类(截断/失败),状态未保存,下次运行将重试")
+            print(f"   ⚠️ 可能遗漏 {missing} 条分类(截断/失败),状态未保存,下次运行将重试")
 
     print(f"\n{'='*60}")
-    print(f"  分类完成!")
+    print(f"  ✅ 分类完成!")
     print(f"  分类结果存储在 bucket: {config['classification_bucket']}")
     print(f"{'='*60}")
 
