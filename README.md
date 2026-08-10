@@ -96,7 +96,7 @@ pip install -r requirements.txt
 # 首次运行（全量初始化 7 天数据）
 python ai_classifier.py --init
 
-# 后续增量运行（默认 12h）
+# 后续增量运行
 python ai_classifier.py
 
 # 生成看板
