@@ -901,8 +901,6 @@ def main():
     if args.init:
         lookback_hours = 168  # 7 天
     min_duration = config.get("min_duration_seconds", 5)
-    mode_label = "初始化(7天)" if args.init else f"{lookback_hours}h"
-    print(f"   回溯范围: {mode_label}")
     api_key, model, _ = _resolve_provider(config)
     provider_name = config.get("providers", {}).get(config.get("provider", ""), {}).get("name", config.get("provider", "?"))
     print(f"   AI 提供商: {provider_name} / {model}")
