@@ -928,7 +928,7 @@ def main():
     state = load_state()
 
     if args.init:
-        since = now - timedelta(hours=lookback_hours)
+        since = now - timedelta(hours=168)
         print(f"     - 初始化模式: 回溯 7 天")
     elif args.force:
         since = now - timedelta(hours=lookback_hours)
@@ -936,13 +936,17 @@ def main():
     elif state.get("last_classification_time"):
         since = datetime.fromisoformat(state["last_classification_time"])
         # 确保不超过 lookback_hours
-        earliest = now - timedelta(hours=lookback_hours)
+        earliest = now - timedelta(hours=168)
         if since < earliest:
             since = earliest
         print(f"   上次分类: {local_str(since)}")
     else:
-        since = now - timedelta(hours=lookback_hours)
-        print(f"   首次运行: 回溯 {lookback_hours} 小时")
+        if not args.hours:
+            since = now - timedelta(hours=168)
+            print(f"   首次运行: 自动回溯 168 小时 (7 天全量初始化)")
+        else:
+            since = now - timedelta(hours=lookback_hours)
+            print(f"   首次运行: 回溯 {lookback_hours} 小时")
 
     # 4. 拉取事件
     print(f"\n  - 拉取窗口事件 ({local_str(since)} ~ {local_str(now)})...")
