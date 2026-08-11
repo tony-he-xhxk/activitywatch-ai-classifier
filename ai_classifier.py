@@ -12,6 +12,7 @@ ActivityWatch AI 智能分类器
 import json
 import sys
 import re
+import time
 from datetime import datetime, timezone, timedelta
 from collections import defaultdict
 from pathlib import Path
@@ -492,9 +493,9 @@ def build_classification_request(entries, model, base_url, api_key, rules_prompt
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    
+
     _api_cfg = json.loads((SCRIPT_DIR / "config.json").read_text(encoding="utf-8")).get("api", {})
-    
+
     payload = {
         "model": model,
         "messages": [
@@ -560,34 +561,51 @@ def call_llm_api(config, entries):
     # API 参数从 config 读取（可在 config.json 的 api 字段调整）
     api_cfg = config.get("api", {})
     batch_size = api_cfg.get("batch_size", 8)
+    max_retries = api_cfg.get("max_retries", 2)
     all_classifications = []
 
     for i in range(0, len(entries), batch_size):
         batch = entries[i : i + batch_size]
         batch_num = i // batch_size + 1
 
-        # 尝试最多 N 次
-        max_retries = api_cfg.get("max_retries", 2)
+        # 本批次的剩余待分类条目 / 已保存结果去重
+        pending = batch[:]
+        batch_saved_keys = set()  # (app_lower, title_prefix) 去重
+
         for attempt in range(max_retries):
-            current_batch = batch
-            if attempt == 1:
-                # 重试: 拆成两半
-                mid = len(batch) // 2
-                for sub_batch, sub_num in [(batch[:mid], "a"), (batch[mid:], "b")]:
-                    result = _call_api_once(config, sub_batch, batch_num, sub_num, rules_prompt)
-                    if result:
-                        all_classifications.extend(result)
+            if not pending:
                 break
+
+            if attempt > 0:
+                time.sleep(3)
+
+            if attempt == 0:
+                sub_batches = [(pending, "")]
             else:
-                result = _call_api_once(config, batch, batch_num, rules_prompt=rules_prompt)
-                if result is None:
-                    continue  # 重试
-                if isinstance(result, list) and len(result) < len(batch) * 0.3:
-                    # 分类结果太少,可能是截断,重试
-                    print(f"  [WARN] 批次 {batch_num}: 仅获得 {len(result)}/{len(batch)} 条,重试...")
-                    continue
-                all_classifications.extend(result)
-                break
+                sub_size = max(len(pending) // 2, 1)
+                sub_batches = []
+                for j in range(0, len(pending), sub_size):
+                    sub = pending[j:j + sub_size]
+                    sub_label = f"r{attempt}{chr(ord('a') + j // sub_size)}"
+                    sub_batches.append((sub, sub_label))
+
+            new_pending = []
+            for sub, sub_label in sub_batches:
+                result = _call_api_once(config, sub, batch_num, sub_label, rules_prompt)
+                if result:
+                    for r in result:
+                        key = (r.get("app", "").lower(), r.get("title", "")[:50])
+                        if key not in batch_saved_keys:
+                            batch_saved_keys.add(key)
+                            all_classifications.append(r)
+                # 结果数 < 子批次大小 → 未完成,丢回重试
+                if not result or len(result) < len(sub):
+                    new_pending.extend(sub)
+
+            pending = new_pending
+
+        if pending:
+            print(f"  [WARN] 批次 {batch_num}: {len(pending)} 条重试耗尽,已跳过")
 
     return all_classifications
 
@@ -598,6 +616,7 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     headers, payload = build_classification_request(batch, model, base_url, api_key, rules_prompt)
 
     url = f"{base_url}/v1/chat/completions"
+
     label = f"{batch_num}{sub_label}"
     _api_cfg = json.loads((SCRIPT_DIR / "config.json").read_text(encoding="utf-8")).get("api", {})
     _timeout = _api_cfg.get("timeout_seconds", 180)
@@ -938,12 +957,13 @@ def main():
         print(f"     - 强制模式: 回溯 {lookback_hours} 小时")
     elif state.get("last_classification_time"):
         since = datetime.fromisoformat(state["last_classification_time"])
-        # 确保不超过 lookback_hours
+        # 最多回溯 7 天(168h),避免长时间未运行时超量拉取
         earliest = now - timedelta(hours=168)
         if since < earliest:
             since = earliest
         print(f"   上次分类: {local_str(since)}")
     else:
+        # 首次运行: 自动做 7 天全量初始化 (除非显式指定了 --hours)
         if not args.hours:
             since = now - timedelta(hours=168)
             print(f"   首次运行: 自动回溯 168 小时 (7 天全量初始化)")
