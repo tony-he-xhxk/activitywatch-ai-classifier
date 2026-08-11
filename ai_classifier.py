@@ -492,15 +492,17 @@ def build_classification_request(entries, model, base_url, api_key, rules_prompt
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-
+    
+    _api_cfg = json.loads((SCRIPT_DIR / "config.json").read_text(encoding="utf-8")).get("api", {})
+    
     payload = {
         "model": model,
         "messages": [
             {"role": "system", "content": "你是一个精确的活动分类助手. 只输出JSON,不要添加任何解释. "},
             {"role": "user", "content": full_prompt},
         ],
-        "temperature": 0.1,
-        "max_tokens": 8192,
+        "temperature": _api_cfg.get("temperature", 0.1),
+        "max_tokens": _api_cfg.get("max_tokens", 8192),
         "response_format": {"type": "json_object"},
     }
 
@@ -555,16 +557,18 @@ def call_llm_api(config, entries):
         print(f"    - 加载 {len(enabled_rules)} 条自定义规则"
               + (f"({len(disabled_rules)} 条已禁用)" if disabled_rules else ""))
 
-    # 每批 8 条,避免 JSON 响应太长被截断
-    batch_size = 8
+    # API 参数从 config 读取（可在 config.json 的 api 字段调整）
+    api_cfg = config.get("api", {})
+    batch_size = api_cfg.get("batch_size", 8)
     all_classifications = []
 
     for i in range(0, len(entries), batch_size):
         batch = entries[i : i + batch_size]
         batch_num = i // batch_size + 1
 
-        # 尝试最多 2 次(第二次用更小批次)
-        for attempt in range(2):
+        # 尝试最多 N 次
+        max_retries = api_cfg.get("max_retries", 2)
+        for attempt in range(max_retries):
             current_batch = batch
             if attempt == 1:
                 # 重试: 拆成两半
@@ -594,10 +598,11 @@ def _call_api_once(config, batch, batch_num, sub_label="", rules_prompt=""):
     headers, payload = build_classification_request(batch, model, base_url, api_key, rules_prompt)
 
     url = f"{base_url}/v1/chat/completions"
-
     label = f"{batch_num}{sub_label}"
+    _api_cfg = json.loads((SCRIPT_DIR / "config.json").read_text(encoding="utf-8")).get("api", {})
+    _timeout = _api_cfg.get("timeout_seconds", 180)
     try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=180)
+        resp = requests.post(url, headers=headers, json=payload, timeout=_timeout)
     except Exception as e:
         print(f"  [ERR] 批次 {label}: 网络错误 - {e}")
         return None
