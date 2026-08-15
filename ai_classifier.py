@@ -426,15 +426,16 @@ CLASSIFICATION_PROMPT = """你是一个电脑活动分类助手. 分析以下应
 - 同类优先选具体类别. 例如 Ollama -> AI对话,不是编程开发
 - 遇到不确定的,选"其他",不要强行分类
 
-【输入格式: 应用名 | 浏览器站点 | 窗口标题 | 总时长(秒)】
-("浏览器站点"列可能为空,表示非浏览器或未识别站点)
+【输入格式: [序号] 应用名 | 浏览器站点 | 窗口标题 | 总时长(秒)】
+("浏览器站点"列可能为空,表示非浏览器或未识别站点; [序号] 是每条的唯一编号)
 
 【输出格式 — 严格JSON,不要任何额外文字】
 {
   "classifications": [
-    {"app": "应用名", "title": "窗口标题", "category": "类别名", "reason": "判断依据"}
+    {"idx": 序号, "app": "应用名", "title": "窗口标题", "category": "类别名", "reason": "判断依据"}
   ]
 }
+【重要】每条输出的 idx 必须与输入行 [序号] 一一对应,不要遗漏任何一行
 
 以下是待分类活动: 
 """
@@ -477,11 +478,12 @@ def build_classification_request(entries, model, base_url, api_key, rules_prompt
     """构建 LLM API 请求"""
     input_lines = []
     for entry in entries:
+        idx = entry.get("_idx", "")
         app = entry["app"]
         title = entry["representative_title"]
         dur = entry["total_duration_seconds"]
         site = entry.get("browser_site", "")
-        line = f"{app} | {site} | {title} | {dur}s"
+        line = f"[{idx}] {app} | {site} | {title} | {dur}s"
         input_lines.append(line)
 
     user_message = "\n".join(input_lines)
@@ -562,15 +564,20 @@ def call_llm_api(config, entries):
     api_cfg = config.get("api", {})
     batch_size = api_cfg.get("batch_size", 8)
     max_retries = api_cfg.get("max_retries", 2)
+
+    # 给每个条目分配全局唯一序号,供 AI 回传精确去重
+    for _i, _e in enumerate(entries):
+        _e["_idx"] = _i
+
     all_classifications = []
 
     for i in range(0, len(entries), batch_size):
         batch = entries[i : i + batch_size]
         batch_num = i // batch_size + 1
 
-        # 本批次的剩余待分类条目 / 已保存结果去重
+        # 本批次的剩余待分类条目 / 已保存结果去重(按 AI 回传的 idx)
         pending = batch[:]
-        batch_saved_keys = set()  # (app_lower, title_prefix) 去重
+        batch_saved_idx = set()
 
         for attempt in range(max_retries):
             if not pending:
@@ -593,13 +600,29 @@ def call_llm_api(config, entries):
             for sub, sub_label in sub_batches:
                 result = _call_api_once(config, sub, batch_num, sub_label, rules_prompt)
                 if result:
+                    # 统一把 idx 规范化为 int (AI 可能返回字符串)
                     for r in result:
-                        key = (r.get("app", "").lower(), r.get("title", "")[:50])
-                        if key not in batch_saved_keys:
-                            batch_saved_keys.add(key)
-                            all_classifications.append(r)
-                # 结果数 < 子批次大小 → 未完成,丢回重试
-                if not result or len(result) < len(sub):
+                        idx = r.get("idx")
+                        if idx is not None:
+                            try:
+                                r["idx"] = int(idx)
+                            except (TypeError, ValueError):
+                                r["idx"] = None
+                    for r in result:
+                        idx = r.get("idx")
+                        if idx is not None and idx in batch_saved_idx:
+                            continue  # 已有,跳过重复
+                        if idx is not None:
+                            batch_saved_idx.add(idx)
+                        all_classifications.append(r)
+
+                # 判断缺失条目:
+                # AI 带 idx → 按 idx 精确计算;不带 → 退化为数量判断(兼容旧模型)
+                has_idx = bool(result) and all(r.get("idx") is not None for r in result)
+                if has_idx:
+                    got_idx = {r.get("idx") for r in result}
+                    new_pending.extend(e for e in sub if e.get("_idx") not in got_idx)
+                elif not result or len(result) < len(sub):
                     new_pending.extend(sub)
 
             pending = new_pending
@@ -692,18 +715,26 @@ def _fix_truncated_json(content: str) -> str:
 
 def _extract_classifications_regex(content: str) -> list:
     """
-    当 JSON 完全无法解析时,用正则从碎片中捞取单个分类对象. 
-    匹配形如 {"app": "...", "title": "...", "category": "...", "reason": "..."} 的对象. 
+    当 JSON 完全无法解析时,用正则从碎片中捞取单个分类对象.
+    匹配形如 {"idx": N, "app": "...", "title": "...", "category": "...", "reason": "..."} 的对象,
+    字段顺序不限; idx 缺失时置 None.
     """
-    pattern = r'\{\s*"app"\s*:\s*"([^"]*)"\s*,\s*"title"\s*:\s*"([^"]*)"\s*,\s*"category"\s*:\s*"([^"]*)"\s*,\s*"reason"\s*:\s*"([^"]*)"\s*\}'
-    matches = re.findall(pattern, content)
     results = []
-    for app, title, category, reason in matches:
+    # 先匹配整个 JSON 对象(非嵌套),再逐字段提取
+    for obj in re.findall(r'\{[^{}]*\}', content):
+        idx_m = re.search(r'"idx"\s*:\s*"?(\d+)"?', obj)
+        app_m = re.search(r'"app"\s*:\s*"([^"]*)"', obj)
+        title_m = re.search(r'"title"\s*:\s*"([^"]*)"', obj)
+        cat_m = re.search(r'"category"\s*:\s*"([^"]*)"', obj)
+        reason_m = re.search(r'"reason"\s*:\s*"([^"]*)"', obj)
+        if not (app_m and title_m and cat_m):
+            continue
         results.append({
-            "app": app,
-            "title": title,
-            "category": category,
-            "reason": reason,
+            "idx": int(idx_m.group(1)) if idx_m else None,
+            "app": app_m.group(1),
+            "title": title_m.group(1),
+            "category": cat_m.group(1),
+            "reason": reason_m.group(1) if reason_m else "",
         })
     return results
 

@@ -3,9 +3,9 @@
 import json
 import sys
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from urllib.request import urlopen
-from urllib.error import URLError
+from urllib.error import URLError, HTTPError
 
 SCRIPT_DIR = Path(__file__).parent
 
@@ -55,7 +55,14 @@ def _resolve_bucket(host, port, bucket_raw):
 
 _host, _port, _bucket_raw = _load_config()
 _bucket = _resolve_bucket(_host, _port, _bucket_raw)
-AW_API = f"http://{_host}:{_port}/api/0/buckets/{_bucket}/events?limit=9999"
+# 只拉最近 7 天(看板最多显示 7 天),避免历史数据堆积导致 limit 截断丢最新数据
+# 注意: AW API 只接受 Z 结尾的 UTC 时间格式,带 +00:00 偏移会返回 500
+_END = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+_START = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+AW_API = (
+    f"http://{_host}:{_port}/api/0/buckets/{_bucket}/events"
+    f"?limit=100000&start={_START}&end={_END}"
+)
 
 # HTML 模板（__DATA_PLACEHOLDER__ 会被替换为 JSON 数据）
 def _load_template():
@@ -72,17 +79,19 @@ def main():
         resp_data = json.loads(_http_get(AW_API, timeout=10))
         events = resp_data
         print(f"   获取 {len(events)} 条分类数据")
+    except HTTPError as he:
+        if he.code == 404:
+            print(f"    HTTP 404: 分类数据 bucket 不存在: {_bucket}")
+            print("    请先运行 ai_classifier.py 生成分类数据。")
+        else:
+            print(f"    HTTP {he.code}: AW 服务端错误, 响应: {he.read().decode('utf-8', errors='replace')[:200]}")
+        sys.exit(1)
     except URLError:
         print(f"    无法连接 ActivityWatch ({_host}:{_port})")
-        print("   请确保 ActivityWatch 已启动，然后先运行 ai_classifier.py 再试。")
+        print("    请确保 ActivityWatch 已启动，然后先运行 ai_classifier.py 再试。")
         sys.exit(1)
     except Exception as e:
-        err_str = str(e)
-        if "404" in err_str:
-            print(f"    分类数据 bucket 不存在: {_bucket}")
-            print("   请先运行 ai_classifier.py 生成分类数据。")
-        else:
-            print(f"    拉取失败: {e}")
+        print(f"    拉取失败: {e}")
         sys.exit(1)
 
     data_json = json.dumps(events, ensure_ascii=False)
