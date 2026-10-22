@@ -2,7 +2,7 @@
 
 > 给 [ActivityWatch](https://activitywatch.net/) 加上 AI 驱动的自动分类层，告别手动打标签。
 
-双击 `.bat` 脚本，自动读取窗口活动 → 调用 AI 分类 → 生成本地看板。数据全程留在你的电脑上。
+双击 `.bat` 脚本，自动读取窗口活动 → 调用 AI 分类 → 生成本地看板。数据全程留在你的电脑上，生成后的看板无需联网。
 
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
@@ -32,7 +32,7 @@
 - ⚡ 已知应用直接归类，省 API 调用
 - 📝 `hot-rule.txt` 自定义修正规则，秒级生效
 - 🎨 类别颜色、已知应用、站点映射全在配置文件中，开箱可改
-- 📊 自包含 HTML 看板（数据内嵌，双击即开，无跨域）
+- 📊 自包含 HTML 看板（数据与图表依赖内嵌，双击即开，完全离线）
 - 🕐 按天精确筛选（今天 / 3天 / 7天）
 - 🖼️ 多尺寸 `.ico` 图标
 
@@ -227,7 +227,9 @@ activitywatch-ai-classifier/
 ├── ai_classifier.py          # 核心分类引擎
 ├── make_dashboard.py         # 生成真实数据看板
 ├── make_demo.py              # 生成演示看板（虚构数据）
+├── dashboard_builder.py      # 将本地依赖内联到生成的 HTML
 ├── template.html             # HTML 看板模板（共享）
+├── vendor/                   # 固定版本的 Chart.js 与 html2canvas
 ├── prompt.txt                # AI 分类提示词
 ├── site-patterns.json        # 浏览器站点关键词映射
 ├── hot-rule.txt              # 自定义修正规则
@@ -240,6 +242,8 @@ activitywatch-ai-classifier/
 ├── run_classifier.bat        # 仅运行分类器
 └── README.md                 # 本文件
 ```
+
+> `vendor/` 仅用于构建。生成后的 HTML 已经内联所有图表依赖，可以单独移动并离线打开；真实看板仍包含个人活动数据，分享时必须使用演示版。
 
 ---
 
@@ -277,7 +281,7 @@ pip install -r requirements.txt
 
 **Q: 看板数据会不会泄露？**
 
-不会。所有数据内嵌在本地 HTML 中，不上传任何服务器。但注意：真实看板文件包含你的活动记录，不要发给别人。发给别人请用 `demo_dashboard.html`。
+不会。所有数据和图表依赖均内嵌在本地 HTML 中，不上传任何服务器，看板也不访问外部 CDN。真实看板文件包含你的活动记录，不要发给别人。发给别人请用 `demo_dashboard.html`。
 
 **Q: 时间显示不准？**
 

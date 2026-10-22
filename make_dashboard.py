@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""生成自包含看板 HTML（数据内嵌，无需服务器，双击即开）"""
+"""生成自包含看板 HTML（数据与依赖内嵌，无需服务器或网络，双击即开）"""
 import json
 import sys
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
 from urllib.request import urlopen
 from urllib.error import URLError, HTTPError
+
+from dashboard_builder import inline_dashboard_assets, json_for_inline_script
 
 SCRIPT_DIR = Path(__file__).parent
 
@@ -94,17 +96,18 @@ def main():
         print(f"    拉取失败: {e}")
         sys.exit(1)
 
-    data_json = json.dumps(events, ensure_ascii=False)
+    data_json = json_for_inline_script(events)
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     # 从 config 读取类别颜色
     cfg = json.loads((SCRIPT_DIR / "config.json").read_text(encoding="utf-8"))
-    cat_colors_json = json.dumps(cfg.get("category_colors", {}), ensure_ascii=False)
+    cat_colors_json = json_for_inline_script(cfg.get("category_colors", {}))
 
     html = _load_template()
     html = html.replace("__DATA_JSON__", data_json)
     html = html.replace("__GENERATED_AT__", generated_at)
     html = html.replace("__CAT_COLORS__", cat_colors_json)
+    html = inline_dashboard_assets(html)
 
     output_path = SCRIPT_DIR / "dashboard.html"
     output_path.write_text(html, encoding="utf-8")

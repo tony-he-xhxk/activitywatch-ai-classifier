@@ -5,6 +5,8 @@ import random
 from pathlib import Path
 from datetime import datetime, timedelta
 
+from dashboard_builder import inline_dashboard_assets, json_for_inline_script
+
 SCRIPT_DIR = Path(__file__).parent
 
 # 模拟应用与标题（无真实信息）
@@ -129,15 +131,16 @@ def main():
     )
 
     # 替换数据
-    data_json = json.dumps(data, ensure_ascii=False)
+    data_json = json_for_inline_script(data)
     generated_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
     cfg = json.loads((SCRIPT_DIR / "config.json").read_text(encoding="utf-8"))
-    cat_colors_json = json.dumps(cfg.get("category_colors", {}), ensure_ascii=False)
+    cat_colors_json = json_for_inline_script(cfg.get("category_colors", {}))
 
     html = html.replace("__DATA_JSON__", data_json)
     html = html.replace("__GENERATED_AT__", f"{generated_at}（演示数据）")
     html = html.replace("__CAT_COLORS__", cat_colors_json)
+    html = inline_dashboard_assets(html)
 
     output = SCRIPT_DIR / "demo_dashboard.html"
     output.write_text(html, encoding="utf-8")

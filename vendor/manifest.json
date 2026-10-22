@@ -1,0 +1,18 @@
+{
+  "chart.js": {
+    "version": "4.4.0",
+    "package_url": "https://registry.npmjs.org/chart.js/-/chart.js-4.4.0.tgz",
+    "source_path": "package/dist/chart.umd.js",
+    "vendored_path": "vendor/chart.umd.js",
+    "sha256": "321E3A3FA98DA4AAA957D10BE57CBB514DE0989EED8F9D726B5D05902CD01904",
+    "license": "MIT"
+  },
+  "html2canvas": {
+    "version": "1.4.1",
+    "package_url": "https://registry.npmjs.org/html2canvas/-/html2canvas-1.4.1.tgz",
+    "source_path": "package/dist/html2canvas.min.js",
+    "vendored_path": "vendor/html2canvas.min.js",
+    "sha256": "E87E550794322E574A1FDA0C1549A3C70DAE5A93D9113417A429016838EAB8CB",
+    "license": "MIT"
+  }
+}
