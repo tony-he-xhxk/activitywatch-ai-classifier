@@ -1,0 +1,12 @@
+# 本地辅助开发文档
+_*.md
+
+# WorkBuddy 工作区数据
+.workbuddy/
+
+# 改动前的备份文件
+*.bak
+*.bak-*
+
+# Python 字节码缓存
+__pycache__/

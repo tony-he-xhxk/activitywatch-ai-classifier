@@ -5,7 +5,7 @@
         "deepseek": {
             "name": "DeepSeek",
             "api_key": "sk-your-deepseek-key-here",
-            "model": "deepseek-chat",
+            "model": "deepseek-flash",
             "base_url": "https://api.deepseek.com"
         },
         "openai": {
@@ -26,14 +26,22 @@
     "classification_bucket": "ai-classification",
     "lookback_hours": 12,
     "min_duration_seconds": 5,
+    "excluded_apps": ["LockApp.exe"],
     "timezone_offset": 8,
     "browser_apps": ["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe", "opera.exe", "chromium.exe", "360chrome.exe", "sogouexplorer.exe"],
     "known_apps": {
         "WorkBuddy.exe": "AI对话",
+        "WorkBuddy-app.exe": "AI对话",
+        "ChatGPT.exe": "AI对话",
+        "DeepSeek Harness.exe": "AI对话",
         "Code.exe": "编程开发",
         "devenv.exe": "编程开发",
         "pycharm64.exe": "编程开发",
         "idea64.exe": "编程开发",
+        "clion64.exe": "编程开发",
+        "webstorm64.exe": "编程开发",
+        "notepad++.exe": "编程开发",
+        "Qoder CN.exe": "编程开发",
         "Cursor.exe": "编程开发",
         "Trae.exe": "编程开发",
         "Terminal.exe": "编程开发",
@@ -51,6 +59,7 @@
         "QQ.exe": "通讯社交",
         "WeChat.exe": "通讯社交",
         "Weixin.exe": "通讯社交",
+        "WeChatAppEx.exe": "通讯社交",
         "DingTalk.exe": "通讯社交",
         "Feishu.exe": "通讯社交",
         "Slack.exe": "通讯社交",
@@ -62,6 +71,7 @@
         "steam.exe": "游戏",
         "Spotify.exe": "视频娱乐",
         "cloudmusic.exe": "视频娱乐",
+        "PotPlayerMini64.exe": "视频娱乐",
         "Thunder.exe": "文件传输",
         "IDMan.exe": "文件传输"
     },
