@@ -4,7 +4,7 @@
 
 双击 `.bat` 脚本，自动读取窗口活动 → 调用 AI 分类 → 生成本地看板。数据全程留在你的电脑上，生成后的看板无需联网。
 
-![license](https://img.shields.io/badge/license-MIT-blue)
+![license](https://img.shields.io/badge/license-MITNC--1.0-red)
 ![python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![platform](https://img.shields.io/badge/platform-Windows-blue)
 ![activitywatch](https://img.shields.io/badge/ActivityWatch-v0.13%2B-green)
@@ -401,7 +401,13 @@ pip install -r requirements.txt
 
 ## License
 
-MIT
+本项目采用 [MITNC-1.0](LICENSE)（MIT + NO CLAUDE License）许可。
+
+对除Anthropic外的所有人，本项目沿用MIT式宽松授权：可自由使用、修改、分发和商用，只需保留版权与许可声明。Anthropic PBC及其关联方、代其行事的人员，以及Claude、Claude Code、ClaudeBot爬虫、训练与评测管线、内部研究模型被明确排除在授权之外，不得使用本项目的代码、文档与数据做训练、微调、蒸馏或评估。
+
+因含针对特定主体的排除条款，本项目属于源码可用（source-available）许可，不符合OSI开源定义。完整条款见 [LICENSE](LICENSE)。
+
+`vendor/` 中的 Chart.js 与 html2canvas 为第三方代码，仍按其各自的原许可证授权，不受本项目许可证变更影响。
 
 
 ## 问题反馈
